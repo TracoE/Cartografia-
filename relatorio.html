@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Painel do Professor - Resultados</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        @media print { .no-print { display: none; } }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-6xl mx-auto">
+        <!-- Cabeçalho -->
+        <div class="flex flex-col md:flex-row justify-between items-center mb-8 gap-4">
+            <div>
+                <h1 class="text-3xl font-black text-slate-800 tracking-tighter uppercase">Relatório de <span class="text-blue-600">Desempenho</span></h1>
+                <p class="text-slate-500 font-medium">Resultados do Jogo de Cartografia</p>
+            </div>
+            <div class="flex gap-2 no-print">
+                <button onclick="window.print()" class="bg-white border border-slate-300 px-4 py-2 rounded-lg font-bold text-slate-600 hover:bg-slate-50 transition">Imprimir PDF</button>
+                <button onclick="exportToCSV()" class="bg-emerald-600 text-white px-4 py-2 rounded-lg font-bold hover:bg-emerald-700 transition shadow-lg shadow-emerald-200">Baixar Excel (CSV)</button>
+            </div>
+        </div>
+
+        <!-- Filtros e Stats -->
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8 no-print">
+            <div class="bg-white p-6 rounded-2xl shadow-sm border border-slate-200">
+                <span class="block text-[10px] font-black text-slate-400 uppercase mb-1">Total de Participantes</span>
+                <span id="total-students" class="text-3xl font-black text-slate-800">0</span>
+            </div>
+            <div class="md:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-200 flex items-center">
+                <input type="text" id="search" onkeyup="filterTable()" placeholder="Pesquisar por nome ou turma..." class="w-full bg-slate-100 border-none rounded-xl p-3 outline-none focus:ring-2 focus:ring-blue-500 font-medium">
+            </div>
+        </div>
+
+        <!-- Tabela -->
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 overflow-hidden">
+            <div class="overflow-x-auto">
+                <table id="results-table" class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-slate-50 border-b border-slate-200">
+                            <th class="p-4 text-[10px] font-black uppercase text-slate-400">Data/Hora</th>
+                            <th class="p-4 text-[10px] font-black uppercase text-slate-400">Aluno</th>
+                            <th class="p-4 text-[10px] font-black uppercase text-slate-400">Turma</th>
+                            <th class="p-4 text-[10px] font-black uppercase text-slate-400 text-center">Precisão</th>
+                            <th class="p-4 text-[10px] font-black uppercase text-slate-400 text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody id="table-body" class="divide-y divide-slate-100 text-slate-700 font-medium">
+                        <!-- Os dados entrarão aqui via JS -->
+                        <tr>
+                            <td colspan="5" class="p-10 text-center text-slate-400 italic">Carregando dados do banco de dados...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, query, orderBy, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // SUA CONFIGURAÇÃO FIREBASE (IGUAL À DO JOGO)
+        const firebaseConfig = {
+            apiKey: "AIzaSyBN8oyy1tYn_Y2rqZP281RVkMu0GXT1QUI",
+            authDomain: "cartogame-34a6a.firebaseapp.com",
+            projectId: "cartogame-34a6a",
+            storageBucket: "cartogame-34a6a.firebasestorage.app",
+            messagingSenderId: "555404834708",
+            appId: "1:555404834708:web:c0a8673eca43d530b1c181"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        async function loadData() {
+            try {
+                const q = query(collection(db, "rankings"), orderBy("date", "desc"));
+                const querySnapshot = await getDocs(q);
+                const tableBody = document.getElementById('table-body');
+                tableBody.innerHTML = '';
+                
+                let count = 0;
+                querySnapshot.forEach((doc) => {
+                    const data = doc.data();
+                    count++;
+                    
+                    // Formata a data
+                    const date = data.date?.toDate() ? data.date.toDate().toLocaleString('pt-PT') : '---';
+                    
+                    // Define cor da nota
+                    const colorClass = data.accuracy >= 70 ? 'text-emerald-600' : (data.accuracy >= 50 ? 'text-amber-600' : 'text-red-600');
+                    const badgeClass = data.accuracy >= 70 ? 'bg-emerald-100 text-emerald-700' : 'bg-slate-100 text-slate-600';
+
+                    tableBody.innerHTML += `
+                        <tr class="hover:bg-slate-50 transition">
+                            <td class="p-4 text-xs text-slate-400">${date}</td>
+                            <td class="p-4 font-bold text-slate-800">${data.name}</td>
+                            <td class="p-4 uppercase text-sm">${data.class}</td>
+                            <td class="p-4 text-center font-black text-lg ${colorClass}">${data.accuracy}%</td>
+                            <td class="p-4 text-center">
+                                <span class="px-3 py-1 rounded-full text-[10px] font-black uppercase ${badgeClass}">
+                                    ${data.accuracy >= 70 ? 'Excelente' : 'Concluído'}
+                                </span>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                document.getElementById('total-students').innerText = count;
+
+            } catch (error) {
+                console.error("Erro ao carregar dados:", error);
+                document.getElementById('table-body').innerHTML = `<tr><td colspan="5" class="p-10 text-center text-red-500">Erro ao conectar ao banco de dados. Verifique as regras do Firestore.</td></tr>`;
+            }
+        }
+
+        // Funções Globais
+        window.filterTable = () => {
+            const input = document.getElementById("search");
+            const filter = input.value.toUpperCase();
+            const tr = document.getElementById("table-body").getElementsByTagName("tr");
+
+            for (let i = 0; i < tr.length; i++) {
+                const tdName = tr[i].getElementsByTagName("td")[1];
+                const tdClass = tr[i].getElementsByTagName("td")[2];
+                if (tdName || tdClass) {
+                    const txtValue = (tdName.textContent || tdName.innerText) + (tdClass.textContent || tdClass.innerText);
+                    tr[i].style.display = txtValue.toUpperCase().indexOf(filter) > -1 ? "" : "none";
+                }
+            }
+        };
+
+        window.exportToCSV = () => {
+            let csv = "Data;Aluno;Turma;Precisao\n";
+            const tr = document.getElementById("table-body").getElementsByTagName("tr");
+            
+            for (let i = 0; i < tr.length; i++) {
+                const cols = tr[i].querySelectorAll("td");
+                if (cols.length > 0) {
+                    csv += `${cols[0].innerText};${cols[1].innerText};${cols[2].innerText};${cols[3].innerText}\n`;
+                }
+            }
+
+            const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(blob);
+            link.setAttribute("download", "resultados_cartografia.csv");
+            link.click();
+        };
+
+        loadData();
+    </script>
+</body>
+</html>

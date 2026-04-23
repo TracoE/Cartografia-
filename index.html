@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CARTOGRAFIA ORIENTADA - JOGO</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f1f5f9; overflow: hidden; touch-action: manipulation; }
+        .grid-cell { aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center; font-size: 0.65rem; font-weight: 600; cursor: pointer; transition: all 0.2s ease; border: 1px solid #e2e8f0; user-select: none; }
+        .cell-highlight { background-color: #3b82f6 !important; color: white; z-index: 5; box-shadow: 0 0 12px rgba(59, 130, 246, 0.6); border-radius: 4px; }
+        .cell-target { background-color: #10b981 !important; color: white; z-index: 5; border-radius: 4px; box-shadow: 0 0 12px rgba(16, 185, 129, 0.6); }
+        .cell-wrong { background-color: #ef4444 !important; color: white; }
+        #compass-svg { transition: transform 0.8s cubic-bezier(0.34, 1.56, 0.64, 1); }
+        .compass-label { font-size: 14px; font-weight: 900; fill: #1e293b; }
+        .compass-label-sub { font-size: 10px; font-weight: 800; fill: #64748b; }
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+    </style>
+</head>
+<body class="p-2 sm:p-4">
+
+    <!-- TELA DE LOGIN -->
+    <div id="login-screen" class="fixed inset-0 bg-slate-900 z-[100] flex items-center justify-center p-4">
+        <div class="bg-white w-full max-w-md rounded-3xl p-8 shadow-2xl border-b-[10px] border-blue-600">
+            <div class="text-center mb-8">
+                <h2 class="text-3xl font-black text-slate-800 tracking-tighter uppercase">Cartografia</h2>
+                <p class="text-slate-500 font-medium">Treinamento de Orientação</p>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-[10px] font-black uppercase text-slate-400 ml-1 mb-1">Nome do Aluno</label>
+                    <input type="text" id="player-name" class="w-full bg-slate-100 border-2 border-transparent focus:border-blue-500 outline-none rounded-xl p-4 font-bold" placeholder="Nome Completo">
+                </div>
+                <div>
+                    <label class="block text-[10px] font-black uppercase text-slate-400 ml-1 mb-1">Turma</label>
+                    <input type="text" id="player-class" class="w-full bg-slate-100 border-2 border-transparent focus:border-blue-500 outline-none rounded-xl p-4 font-bold" placeholder="Ex: 7º A">
+                </div>
+                <button onclick="startGame()" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-black py-5 rounded-2xl transition-all shadow-lg uppercase tracking-widest mt-4">Entrar na Missão</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- JOGO -->
+    <div class="max-w-6xl mx-auto h-[95vh] flex flex-col gap-4">
+        <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col sm:flex-row justify-between items-center gap-4">
+            <div>
+                <h1 class="text-xl font-black text-slate-800 uppercase leading-none">CARTOGRAFIA <span class="text-blue-600">ORIENTADA</span></h1>
+                <p id="phase-indicator" class="text-[10px] font-bold text-blue-500 uppercase mt-1">Carregando...</p>
+            </div>
+            <div class="flex items-center gap-4">
+                <div id="player-display" class="hidden text-right border-r pr-4 border-slate-100">
+                    <span id="display-name" class="block text-xs font-black text-slate-800">---</span>
+                    <span id="display-class" class="block text-[9px] text-slate-400 font-bold uppercase">---</span>
+                </div>
+                <div class="flex gap-4">
+                    <div class="text-right">
+                        <span id="current-task" class="text-lg font-black text-slate-800">1/10</span>
+                    </div>
+                    <div class="text-right bg-slate-100 px-3 rounded-lg">
+                        <span id="score" class="text-lg font-black text-blue-600">0/0</span>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 flex-grow overflow-hidden">
+            <!-- Tabuleiro -->
+            <div class="md:col-span-7 lg:col-span-8 bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex items-center justify-center">
+                <div id="board" class="grid grid-cols-10 gap-1 bg-slate-50 p-1.5 rounded-xl w-full max-w-[500px]"></div>
+            </div>
+
+            <!-- Controles -->
+            <div class="md:col-span-5 lg:col-span-4 flex flex-col gap-4 no-scrollbar overflow-y-auto">
+                <div class="space-y-3">
+                    <div id="instruction-card" class="bg-white p-5 rounded-2xl border-l-8 border-blue-500 shadow-sm">
+                        <div id="instruction-text" class="text-slate-700"></div>
+                    </div>
+
+                    <div id="input-panel" class="hidden bg-slate-900 p-5 rounded-2xl space-y-4 shadow-xl">
+                        <div class="grid grid-cols-2 gap-3">
+                            <select id="select-dir" class="bg-slate-800 text-white p-3 rounded-xl font-bold outline-none">
+                                <option value="">Direção</option>
+                                <option value="N">N</option><option value="S">S</option><option value="E">L</option><option value="W">O</option>
+                                <option value="NE">NE</option><option value="NW">NO</option><option value="SE">SE</option><option value="SW">SO</option>
+                            </select>
+                            <select id="select-dist" class="bg-slate-800 text-white p-3 rounded-xl font-bold outline-none">
+                                <option value="">Distância</option>
+                                <option value="1">1 Casa</option><option value="2">2</option><option value="3">3</option><option value="4">4</option>
+                            </select>
+                        </div>
+                        <button onclick="checkInputAnswer()" class="w-full bg-blue-600 text-white font-black py-4 rounded-xl uppercase text-xs">Confirmar Rota</button>
+                    </div>
+
+                    <!-- BOTÃO PULAR -->
+                    <button onclick="skipChallenge()" id="skip-btn" class="w-full bg-amber-500 hover:bg-amber-600 text-white font-black py-3 rounded-xl transition-all uppercase text-[10px] tracking-widest shadow-md">
+                        Pular / Ignorar Desafio
+                    </button>
+                </div>
+
+                <!-- Bússola -->
+                <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200 flex flex-col items-center justify-center min-h-[180px]">
+                    <svg id="compass-svg" viewBox="0 0 200 200" class="w-36 h-36">
+                        <circle cx="100" cy="100" r="95" fill="none" stroke="#f1f5f9" stroke-width="2"/>
+                        <path d="M100 20 L110 100 L100 180 L90 100 Z" fill="#1e293b" />
+                        <path d="M20 100 L100 110 L180 100 L100 90 Z" fill="#1e293b" />
+                        <text x="100" y="15" text-anchor="middle" class="compass-label" style="fill: #ef4444;">N</text>
+                        <g id="compass-labels">
+                            <text x="100" y="197" text-anchor="middle" class="compass-label">S</text>
+                            <text x="197" y="105" text-anchor="end" class="compass-label">L</text>
+                            <text x="3" y="105" text-anchor="start" class="compass-label">O</text>
+                        </g>
+                    </svg>
+                </div>
+                <div id="feedback" class="hidden p-4 rounded-xl text-center text-xs font-black uppercase"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL -->
+    <div id="modal" class="fixed inset-0 bg-slate-900/90 hidden flex items-center justify-center z-50 backdrop-blur-md p-4">
+        <div class="bg-white p-10 rounded-3xl max-w-sm w-full text-center shadow-2xl border-b-[12px] border-blue-600">
+            <h2 id="modal-title" class="text-3xl font-black mb-2 text-slate-800 uppercase">Fase Concluída!</h2>
+            <div id="modal-desc" class="text-slate-500 mb-8 font-medium"></div>
+            <button onclick="nextPhase()" id="modal-btn" class="w-full bg-blue-600 text-white py-5 rounded-2xl font-black uppercase tracking-widest">Avançar</button>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+        import { getFirestore, collection, addDoc, query, orderBy, limit, getDocs } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+        // CONFIGURAÇÃO FIREBASE
+        const firebaseConfig = {
+            apiKey: "AIzaSyBN8oyy1tYn_Y2rqZP281RVkMu0GXT1QUI",
+            authDomain: "cartogame-34a6a.firebaseapp.com",
+            projectId: "cartogame-34a6a",
+            storageBucket: "cartogame-34a6a.firebasestorage.app",
+            messagingSenderId: "555404834708",
+            appId: "1:555404834708:web:c0a8673eca43d530b1c181"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const db = getFirestore(app);
+
+        let score = 0, attempts = 0, currentEx = 1, phase = 1;
+        let startCell = null, targetCell = null, isLocked = false, currentRot = 0;
+        let userData = { name: "", class: "" };
+
+        const phaseConfig = {
+            1: { exercises: 10, name: "Fase 1: Norte Fixo", mode: 'click', rot: false, labels: 'all', rank: "Recruta" },
+            2: { exercises: 10, name: "Fase 2: Norte Variável", mode: 'click', rot: true, labels: 'all', rank: "Explorador" },
+            3: { exercises: 10, name: "Fase 3: Apenas Norte", mode: 'click', rot: true, labels: 'none', rank: "Navegador" },
+            4: { exercises: 5,  name: "Fase 4: Identificação (Fixo)", mode: 'input', rot: false, labels: 'all', rank: "Cartógrafo" },
+            5: { exercises: 5,  name: "Fase 5: Identificação (Variável)", mode: 'input', rot: true, labels: 'all', rank: "Estrategista" },
+            6: { exercises: 5,  name: "Fase 6: Mestre (Só Norte)", mode: 'input', rot: true, labels: 'none', rank: "Mestre" }
+        };
+
+        const directions = [
+            { name: "Norte", id: "N", ang: 0 }, { name: "Sul", id: "S", ang: 180 },
+            { name: "Leste", id: "E", ang: 90 }, { name: "Oeste", id: "W", ang: 270 },
+            { name: "Nordeste", id: "NE", ang: 45 }, { name: "Noroeste", id: "NW", ang: 315 },
+            { name: "Sudeste", id: "SE", ang: 135 }, { name: "Sudoeste", id: "SW", ang: 225 }
+        ];
+
+        window.startGame = () => {
+            const nameInput = document.getElementById('player-name').value;
+            const classInput = document.getElementById('player-class').value;
+            if (nameInput.length < 3 || classInput.length < 1) return alert("Preencha nome e turma!");
+            
+            userData.name = nameInput;
+            userData.class = classInput;
+            document.getElementById('display-name').innerText = userData.name;
+            document.getElementById('display-class').innerText = userData.class;
+            document.getElementById('player-display').classList.remove('hidden');
+            document.getElementById('login-screen').classList.add('hidden');
+            initBoard();
+            generateTask();
+        };
+
+        function initBoard() {
+            const board = document.getElementById('board');
+            board.innerHTML = '';
+            for (let i = 1; i <= 100; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell bg-white hover:bg-slate-50';
+                cell.innerText = i;
+                cell.id = `cell-${i}`;
+                cell.onclick = () => window.handleCellClick(i);
+                board.appendChild(cell);
+            }
+        }
+
+        function generateTask() {
+            const cfg = phaseConfig[phase];
+            if (currentEx > cfg.exercises) return showModal();
+
+            isLocked = false;
+            document.querySelectorAll('.grid-cell').forEach(c => c.classList.remove('cell-highlight', 'cell-target', 'cell-wrong'));
+            document.getElementById('feedback').classList.add('hidden');
+            document.getElementById('phase-indicator').innerText = cfg.name;
+            document.getElementById('current-task').innerText = `${currentEx}/${cfg.exercises}`;
+            document.getElementById('input-panel').classList.toggle('hidden', cfg.mode === 'click');
+            document.getElementById('instruction-card').classList.toggle('hidden', cfg.mode === 'input');
+            document.getElementById('compass-labels').style.display = cfg.labels === 'all' ? 'block' : 'none';
+
+            currentRot = cfg.rot ? [0, 90, 180, 270][Math.floor(Math.random() * 4)] : 0;
+            document.getElementById('compass-svg').style.transform = `rotate(${currentRot}deg)`;
+
+            let valid = false;
+            while (!valid) {
+                let rS = Math.floor(Math.random() * 10), cS = Math.floor(Math.random() * 10);
+                let dObj = directions[Math.floor(Math.random() * directions.length)];
+                let dist = Math.floor(Math.random() * 3) + 1;
+                const effectiveAngle = (dObj.ang + currentRot) % 360;
+                const map = { 0:[-1,0], 45:[-1,1], 90:[0,1], 135:[1,1], 180:[1,0], 225:[1,-1], 270:[0,-1], 315:[-1,-1] };
+                const [dr, dc] = map[effectiveAngle];
+                let rT = rS + (dr * dist), cT = cS + (dc * dist);
+                if (rT >= 0 && rT < 10 && cT >= 0 && cT < 10) {
+                    startCell = (rS * 10) + (cS + 1);
+                    targetCell = (rT * 10) + (cT + 1);
+                    window.ans = { dir: dObj.id, dist: dist };
+                    valid = true;
+                }
+            }
+            document.getElementById(`cell-${startCell}`).classList.add('cell-highlight');
+            if (cfg.mode === 'input') document.getElementById(`cell-${targetCell}`).classList.add('cell-target');
+            if (cfg.mode === 'click') {
+                const dirTraduzida = directions.find(d => d.id === window.ans.dir).name;
+                document.getElementById('instruction-text').innerHTML = `<p class='text-sm font-black'>Vá ${window.ans.dist} casas para o <span class='text-blue-600'>${dirTraduzida}</span></p>`;
+            }
+        }
+
+        // FUNÇÃO PARA PULAR EXERCÍCIO
+        window.skipChallenge = () => {
+            if (isLocked) return;
+            attempts++; // Conta como tentativa
+            updateScoreUI();
+            currentEx++; // Passa para o próximo
+            generateTask();
+        };
+
+        window.handleCellClick = (num) => {
+            if (phaseConfig[phase].mode !== 'click' || isLocked) return;
+            checkLogic(num === targetCell, num);
+        };
+
+        window.checkInputAnswer = () => {
+            const d = document.getElementById('select-dir').value;
+            const dist = parseInt(document.getElementById('select-dist').value);
+            if (!d || !dist) return;
+            checkLogic(d === window.ans.dir && dist === window.ans.dist);
+        };
+
+        function checkLogic(isCorrect, cellNum = null) {
+            attempts++;
+            const f = document.getElementById('feedback');
+            f.classList.remove('hidden');
+            if (isCorrect) {
+                score++; isLocked = true;
+                if (cellNum) document.getElementById(`cell-${cellNum}`).classList.add('cell-target');
+                f.className = "p-3 bg-emerald-100 text-emerald-700 rounded-xl font-bold text-center";
+                f.innerText = "CORRETO!";
+                setTimeout(() => { currentEx++; generateTask(); }, 1000);
+            } else {
+                if (cellNum) document.getElementById(`cell-${cellNum}`).classList.add('cell-wrong');
+                f.className = "p-3 bg-red-100 text-red-700 rounded-xl font-bold text-center";
+                f.innerText = "TENTE NOVAMENTE";
+            }
+            updateScoreUI();
+        }
+
+        function updateScoreUI() {
+            document.getElementById('score').innerText = `${score}/${attempts}`;
+        }
+
+        async function showModal() {
+            const m = document.getElementById('modal');
+            const d = document.getElementById('modal-desc');
+            m.classList.remove('hidden');
+            if (phase < 6) {
+                d.innerHTML = `Nível alcançado: <b>${phaseConfig[phase].rank}</b>`;
+            } else {
+                const acc = attempts > 0 ? Math.round((score/attempts)*100) : 0;
+                d.innerHTML = `<p class='text-2xl font-black text-blue-600'>${acc}% de Precisão</p><p>Enviando para o Ranking...</p>`;
+                await addDoc(collection(db, "rankings"), { ...userData, accuracy: acc, date: new Date() });
+                const q = query(collection(db, "rankings"), orderBy("accuracy", "desc"), limit(5));
+                const snap = await getDocs(q);
+                let h = "<div class='mt-4 text-xs text-left'><p class='font-black border-b mb-2 uppercase'>Top 5 da Turma:</p>";
+                snap.forEach(doc => { h += `<div class='flex justify-between'><span>${doc.data().name} (${doc.data().class})</span><span>${doc.data().accuracy}%</span></div>`; });
+                d.innerHTML += h + "</div>";
+                document.getElementById('modal-btn').innerText = "Reiniciar Tudo";
+            }
+        }
+
+        window.nextPhase = () => {
+            if (phase < 6) { phase++; currentEx = 1; document.getElementById('modal').classList.add('hidden'); generateTask(); }
+            else { location.reload(); }
+        };
+    </script>
+</body>
+</html>
